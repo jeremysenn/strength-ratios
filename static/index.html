@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Structural Balance Assessment</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+  :root { --bg: #1a1a2e; --surface: #16213e; --card: #0f3460; --accent: #e94560;
+          --text: #eee; --muted: #999; --green: #4caf50; --yellow: #ffc107; --red: #f44336; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+         background: var(--bg); color: var(--text); line-height: 1.5; padding: 1rem; }
+  h1 { text-align: center; margin-bottom: 0.5rem; color: var(--accent); font-size: 1.5rem; }
+  h2 { color: var(--accent); font-size: 1.1rem; margin: 1rem 0 0.5rem; }
+  h3 { color: var(--muted); font-size: 0.95rem; margin: 0.75rem 0 0.4rem; }
+
+  .settings-bar { display: flex; gap: 1rem; align-items: center; justify-content: center;
+                   flex-wrap: wrap; padding: 0.75rem; background: var(--surface); border-radius: 8px; margin-bottom: 1rem; }
+  .settings-bar label { font-size: 0.85rem; color: var(--muted); }
+  .settings-bar input, .settings-bar select { padding: 0.4rem; border-radius: 4px;
+    border: 1px solid #444; background: var(--bg); color: var(--text); width: 80px; }
+  .settings-bar select { width: 60px; }
+
+  .input-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+  fieldset { border: 1px solid #333; border-radius: 8px; padding: 0.75rem; background: var(--surface); }
+  fieldset legend { color: var(--accent); font-weight: 600; padding: 0 0.5rem; font-size: 0.9rem; }
+  .lift-row { display: flex; align-items: center; gap: 0.5rem; margin: 0.3rem 0; }
+  .lift-row label { flex: 1; font-size: 0.82rem; min-width: 0; }
+  .lift-row input { width: 70px; padding: 0.3rem; border-radius: 4px;
+    border: 1px solid #444; background: var(--bg); color: var(--text); text-align: right; }
+
+  .btn { padding: 0.6rem 1.5rem; border: none; border-radius: 6px; cursor: pointer;
+         font-weight: 600; font-size: 0.9rem; transition: opacity 0.2s; }
+  .btn:hover { opacity: 0.85; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-secondary { background: #444; color: #fff; }
+  .btn-group { display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap; margin: 1rem 0; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-bottom: 1rem; }
+  th { background: var(--card); padding: 0.5rem; text-align: left; position: sticky; top: 0; }
+  td { padding: 0.4rem 0.5rem; border-bottom: 1px solid #222; }
+  tr:hover { background: rgba(255,255,255,0.03); }
+  .status-green  { color: var(--green); font-weight: 700; }
+  .status-yellow { color: var(--yellow); font-weight: 700; }
+  .status-red    { color: var(--red); font-weight: 700; }
+  .type-entered  { font-style: italic; color: var(--muted); }
+
+  .diagnostics { background: var(--surface); border-radius: 8px; padding: 0.75rem; margin-bottom: 1rem; }
+  .diag-item { padding: 0.4rem 0.6rem; margin: 0.3rem 0; border-radius: 4px; font-size: 0.85rem; }
+  .diag-warning { background: rgba(255,193,7,0.15); border-left: 3px solid var(--yellow); }
+  .diag-info    { background: rgba(33,150,243,0.15); border-left: 3px solid #2196f3; }
+  .diag-success { background: rgba(76,175,80,0.15); border-left: 3px solid var(--green); }
+
+  .charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+  .chart-box { background: var(--surface); border-radius: 8px; padding: 1rem; }
+  canvas { max-height: 350px; }
+
+  .history-controls { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.5rem; }
+  .history-controls select { padding: 0.4rem; border-radius: 4px;
+    border: 1px solid #444; background: var(--bg); color: var(--text); }
+  .history-controls button { font-size: 0.8rem; }
+
+  #bw-results-section table { font-size: 0.82rem; }
+  .section { background: var(--surface); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+  .note-text { font-size: 0.75rem; color: var(--muted); }
+
+  @media (max-width: 700px) {
+    .charts-row { grid-template-columns: 1fr; }
+    .input-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<h1>Structural Balance Assessment</h1>
+
+<!-- Settings -->
+<div class="settings-bar">
+  <label>Body Weight <input type="number" id="bodyweight" min="0" step="0.1"></label>
+  <label>Unit
+    <select id="unit">
+      <option value="lbs">lbs</option>
+      <option value="kg">kg</option>
+    </select>
+  </label>
+</div>
+
+<!-- Lift Inputs -->
+<div class="input-grid">
+  <fieldset>
+    <legend>Squat / Deadlift</legend>
+    <div class="lift-row"><label>Back Squat</label><input type="number" data-id="back_squat" min="0" step="0.1"></div>
+    <div class="lift-row"><label>Front Squat</label><input type="number" data-id="front_squat" min="0" step="0.1"></div>
+    <div class="lift-row"><label>Deadlift</label><input type="number" data-id="deadlift" min="0" step="0.1"></div>
+  </fieldset>
+  <fieldset>
+    <legend>Olympic Lifts</legend>
+    <div class="lift-row"><label>Power Clean</label><input type="number" data-id="power_clean" min="0" step="0.1"></div>
+    <div class="lift-row"><label>Power Snatch</label><input type="number" data-id="power_snatch" min="0" step="0.1"></div>
+    <div class="lift-row"><label>Clean & Jerk</label><input type="number" data-id="clean_and_jerk" min="0" step="0.1"></div>
+    <div class="lift-row"><label>Full Snatch</label><input type="number" data-id="full_snatch" min="0" step="0.1"></div>
+  </fieldset>
+  <fieldset>
+    <legend>Press / Upper</legend>
+    <div class="lift-row"><label>Bench Press</label><input type="number" data-id="bench_press" min="0" step="0.1"></div>
+    <div class="lift-row"><label>Close Grip Bench</label><input type="number" data-id="close_grip_bench" min="0" step="0.1"></div>
+    <div class="lift-row"><label>Barbell OHP</label><input type="number" data-id="barbell_ohp" min="0" step="0.1"></div>
+  </fieldset>
+  <fieldset>
+    <legend>Accessory</legend>
+    <div class="lift-row"><label>Scott Barbell Curl</label><input type="number" data-id="scott_curl" min="0" step="0.1"></div>
+    <div class="lift-row"><label>DB Ext. Rotation (8RM)</label><input type="number" data-id="db_external_rotation" min="0" step="0.1"></div>
+    <div class="lift-row"><label>Trap 3 Raise (8RM)</label><input type="number" data-id="trap_3_raise" min="0" step="0.1"></div>
+    <div class="lift-row"><label>Leg Curl (lbs, 8RM)</label><input type="number" data-id="leg_curl" min="0" step="0.1"></div>
+  </fieldset>
+</div>
+
+<div class="btn-group">
+  <button class="btn btn-primary" id="calcBtn">Calculate</button>
+  <button class="btn btn-secondary" id="clearBtn">Clear Inputs</button>
+</div>
+
+<!-- Results -->
+<div id="results-section" style="display:none;">
+  <h2>Ratio-Based Results</h2>
+  <div class="section" style="overflow-x:auto;">
+    <table id="results-table">
+      <thead>
+        <tr><th>Exercise</th><th>Rx</th><th>Type</th><th>Your Value</th><th>Optimal</th><th>Delta</th><th>Delta%</th><th>Status</th><th>Note</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- Diagnostics -->
+  <div id="diagnostics-section" class="diagnostics" style="display:none;">
+    <h3>Diagnostics</h3>
+    <div id="diagnostics-list"></div>
+  </div>
+
+  <!-- BW Results -->
+  <div id="bw-results-section" style="display:none;">
+    <h2>Bodyweight-Based Standards</h2>
+    <h3>Cluster F &mdash; Strength-to-Bodyweight Ratios</h3>
+    <div class="section" style="overflow-x:auto;">
+      <table id="bw-f-table">
+        <thead><tr><th>Exercise</th><th>Rx</th><th>Target</th><th>Label</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <h3>Cluster G &mdash; ATG Standards</h3>
+    <div class="section" style="overflow-x:auto;">
+      <table id="bw-g-table">
+        <thead><tr><th>Exercise</th><th>Rx</th><th>Target</th><th>Tier</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="charts-row">
+    <div class="chart-box">
+      <h3>Balance Radar</h3>
+      <canvas id="radarChart"></canvas>
+    </div>
+    <div class="chart-box">
+      <h3>History</h3>
+      <div class="history-controls">
+        <select id="historyExercise"></select>
+        <button class="btn btn-secondary" id="deleteSessionBtn" style="font-size:0.8rem;">Delete Last Session</button>
+      </div>
+      <canvas id="historyChart"></canvas>
+    </div>
+  </div>
+
+  <div class="btn-group">
+    <button class="btn btn-secondary" id="csvBtn">Export CSV</button>
+  </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// State & localStorage
+// ---------------------------------------------------------------------------
+const LS_PROFILE = 'sb_profile';
+const LS_HISTORY = 'sb_history';
+
+function loadProfile() {
+  try { return JSON.parse(localStorage.getItem(LS_PROFILE)) || {}; } catch { return {}; }
+}
+function saveProfile(p) { localStorage.setItem(LS_PROFILE, JSON.stringify(p)); }
+function loadHistory() {
+  try { return JSON.parse(localStorage.getItem(LS_HISTORY)) || []; } catch { return []; }
+}
+function saveHistory(h) { localStorage.setItem(LS_HISTORY, JSON.stringify(h)); }
+
+// ---------------------------------------------------------------------------
+// Init
+// ---------------------------------------------------------------------------
+const bwInput = document.getElementById('bodyweight');
+const unitSelect = document.getElementById('unit');
+const allLiftInputs = document.querySelectorAll('[data-id]');
+
+// Restore profile
+const profile = loadProfile();
+if (profile.bodyweight) bwInput.value = profile.bodyweight;
+if (profile.unit) unitSelect.value = profile.unit;
+if (profile.lifts) {
+  allLiftInputs.forEach(inp => {
+    if (profile.lifts[inp.dataset.id]) inp.value = profile.lifts[inp.dataset.id];
+  });
+}
+
+// Save profile on change
+function gatherLifts() {
+  const lifts = {};
+  allLiftInputs.forEach(inp => {
+    const v = parseFloat(inp.value);
+    if (v > 0) lifts[inp.dataset.id] = v;
+  });
+  return lifts;
+}
+function persistProfile() {
+  saveProfile({ bodyweight: parseFloat(bwInput.value) || null, unit: unitSelect.value, lifts: gatherLifts() });
+}
+bwInput.addEventListener('change', persistProfile);
+unitSelect.addEventListener('change', persistProfile);
+allLiftInputs.forEach(inp => inp.addEventListener('change', persistProfile));
+
+// ---------------------------------------------------------------------------
+// Calculate
+// ---------------------------------------------------------------------------
+let radarChartInstance = null;
+let historyChartInstance = null;
+
+document.getElementById('calcBtn').addEventListener('click', async () => {
+  const lifts = gatherLifts();
+  if (Object.keys(lifts).length === 0) { alert('Enter at least one lift.'); return; }
+
+  const bodyweight = parseFloat(bwInput.value) || null;
+  const unit = unitSelect.value;
+  persistProfile();
+
+  const resp = await fetch('/calculate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ lifts, bodyweight, unit }),
+  });
+  const data = await resp.json();
+
+  // Save to history
+  const session = { date: new Date().toISOString(), unit, bodyweight, lifts, results: data.results };
+  const history = loadHistory();
+  history.push(session);
+  saveHistory(history);
+
+  renderResults(data, unit);
+});
+
+// ---------------------------------------------------------------------------
+// Clear
+// ---------------------------------------------------------------------------
+document.getElementById('clearBtn').addEventListener('click', () => {
+  allLiftInputs.forEach(inp => inp.value = '');
+  persistProfile();
+});
+
+// ---------------------------------------------------------------------------
+// Render
+// ---------------------------------------------------------------------------
+function renderResults(data, unit) {
+  document.getElementById('results-section').style.display = 'block';
+
+  // Results table
+  const tbody = document.querySelector('#results-table tbody');
+  tbody.innerHTML = '';
+  data.results.forEach(r => {
+    const tr = document.createElement('tr');
+    const statusCls = r.status ? `status-${r.status}` : '';
+    const typeCls = r.type === 'entered' ? 'type-entered' : '';
+    const unitLabel = r.id === 'leg_curl' ? 'lbs' : unit;
+    tr.innerHTML = `
+      <td>${r.name}</td>
+      <td>${r.rx}</td>
+      <td class="${typeCls}">${r.type}</td>
+      <td>${r.actual != null ? r.actual + ' ' + unitLabel : '—'}</td>
+      <td>${r.optimal} ${unitLabel}</td>
+      <td>${r.delta != null ? (r.delta >= 0 ? '+' : '') + r.delta + ' ' + unitLabel : '—'}</td>
+      <td>${r.delta_pct != null ? (r.delta_pct >= 0 ? '+' : '') + r.delta_pct + '%' : '—'}</td>
+      <td class="${statusCls}">${r.status ? r.status.toUpperCase() : '—'}</td>
+      <td class="note-text">${r.note || ''}</td>`;
+    tbody.appendChild(tr);
+  });
+
+  // Diagnostics
+  const diagSection = document.getElementById('diagnostics-section');
+  const diagList = document.getElementById('diagnostics-list');
+  diagList.innerHTML = '';
+  if (data.diagnostics.length > 0) {
+    diagSection.style.display = 'block';
+    data.diagnostics.forEach(d => {
+      const div = document.createElement('div');
+      div.className = `diag-item diag-${d.type}`;
+      div.textContent = d.message;
+      diagList.appendChild(div);
+    });
+  } else {
+    diagSection.style.display = 'none';
+  }
+
+  // BW results
+  const bwSection = document.getElementById('bw-results-section');
+  if (data.bw_results.length > 0) {
+    bwSection.style.display = 'block';
+    const fBody = document.querySelector('#bw-f-table tbody');
+    const gBody = document.querySelector('#bw-g-table tbody');
+    fBody.innerHTML = '';
+    gBody.innerHTML = '';
+    data.bw_results.forEach(r => {
+      const tr = document.createElement('tr');
+      if (r.cluster === 'F') {
+        tr.innerHTML = `<td>${r.name}</td><td>${r.rx}</td><td>${r.optimal} ${unit}</td><td>${r.label}</td>`;
+        fBody.appendChild(tr);
+      } else {
+        tr.innerHTML = `<td>${r.name}</td><td>${r.rx}</td><td>${r.optimal} ${unit}</td><td>${r.label}</td>`;
+        gBody.appendChild(tr);
+      }
+    });
+  } else {
+    bwSection.style.display = 'none';
+  }
+
+  // Radar chart
+  if (data.radar.labels.length >= 2) {
+    if (radarChartInstance) radarChartInstance.destroy();
+    radarChartInstance = new Chart(document.getElementById('radarChart'), {
+      type: 'radar',
+      data: {
+        labels: data.radar.labels,
+        datasets: [{
+          label: '% of Optimal',
+          data: data.radar.values,
+          backgroundColor: 'rgba(233,69,96,0.2)',
+          borderColor: 'rgba(233,69,96,0.8)',
+          pointBackgroundColor: 'rgba(233,69,96,1)',
+        }]
+      },
+      options: {
+        scales: {
+          r: {
+            beginAtZero: true,
+            suggestedMax: 120,
+            grid: { color: '#333' },
+            angleLines: { color: '#333' },
+            pointLabels: { color: '#ccc', font: { size: 11 } },
+            ticks: { color: '#999', backdropColor: 'transparent' },
+          }
+        },
+        plugins: { legend: { labels: { color: '#ccc' } } }
+      }
+    });
+  }
+
+  // History chart
+  renderHistoryChart();
+}
+
+// ---------------------------------------------------------------------------
+// History chart
+// ---------------------------------------------------------------------------
+function renderHistoryChart() {
+  const history = loadHistory();
+  const sel = document.getElementById('historyExercise');
+
+  // Gather all exercise IDs seen in history
+  const exerciseSet = new Map();
+  history.forEach(s => s.results.forEach(r => {
+    if (r.actual != null) exerciseSet.set(r.id, r.name + ' (' + r.rx + ')');
+  }));
+
+  // Populate dropdown
+  const prevVal = sel.value;
+  sel.innerHTML = '';
+  for (const [id, name] of exerciseSet) {
+    const opt = document.createElement('option');
+    opt.value = id;
+    opt.textContent = name;
+    sel.appendChild(opt);
+  }
+  if (prevVal && exerciseSet.has(prevVal)) sel.value = prevVal;
+
+  drawHistoryLine(sel.value);
+  sel.onchange = () => drawHistoryLine(sel.value);
+}
+
+function drawHistoryLine(exerciseId) {
+  if (!exerciseId) return;
+  const history = loadHistory();
+  const points = [];
+  history.forEach(s => {
+    const r = s.results.find(x => x.id === exerciseId && x.actual != null);
+    if (r) points.push({ date: new Date(s.date).toLocaleDateString(), actual: r.actual, optimal: r.optimal });
+  });
+
+  if (historyChartInstance) historyChartInstance.destroy();
+  if (points.length === 0) return;
+
+  historyChartInstance = new Chart(document.getElementById('historyChart'), {
+    type: 'line',
+    data: {
+      labels: points.map(p => p.date),
+      datasets: [
+        { label: 'Actual', data: points.map(p => p.actual), borderColor: '#e94560', tension: 0.2 },
+        { label: 'Optimal', data: points.map(p => p.optimal), borderColor: '#4caf50', borderDash: [5,5], tension: 0.2 },
+      ]
+    },
+    options: {
+      scales: {
+        x: { ticks: { color: '#999' }, grid: { color: '#222' } },
+        y: { ticks: { color: '#999' }, grid: { color: '#222' } }
+      },
+      plugins: { legend: { labels: { color: '#ccc' } } }
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Delete last session
+// ---------------------------------------------------------------------------
+document.getElementById('deleteSessionBtn').addEventListener('click', () => {
+  const history = loadHistory();
+  if (history.length === 0) return;
+  if (!confirm('Delete the most recent session?')) return;
+  history.pop();
+  saveHistory(history);
+  renderHistoryChart();
+});
+
+// ---------------------------------------------------------------------------
+// CSV Export
+// ---------------------------------------------------------------------------
+document.getElementById('csvBtn').addEventListener('click', () => {
+  const rows = document.querySelectorAll('#results-table tr');
+  let csv = '';
+  rows.forEach(row => {
+    const cells = row.querySelectorAll('th, td');
+    csv += Array.from(cells).map(c => '"' + c.textContent.replace(/"/g, '""') + '"').join(',') + '\n';
+  });
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'structural_balance_' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+});
+</script>
+</body>
+</html>
